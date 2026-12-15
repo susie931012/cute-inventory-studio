@@ -56,8 +56,68 @@ async function openDatabase() {
     req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
   });
 }
-async function readSaved() {
-  return new Promise((resolve, reject) => { const r = db.transaction('projects').objectStore('projects').get('main'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+let accountId = 'main', accountEpoch = 0;
+function readProject(method, ...args) {
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('projects').objectStore('projects')[method](...args);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function accountKeys() {
+  return ['main', ...(await readProject('getAllKeys')).filter(key => typeof key === 'string' && key.startsWith('account:'))];
+}
+function renderAccounts(keys) {
+  $('accountSelect').replaceChildren(...keys.map(key => el('option', {
+    value: key, text: key === 'main' ? '默认账号' : key.slice(key.indexOf(':', 8) + 1)
+  })));
+  $('accountSelect').value = accountId;
+}
+async function changeAccount(key, initialState) {
+  const workspace = document.querySelector('.workspace');
+  const toolbar = document.querySelector('.toolbar');
+  workspace.inert = toolbar.inert = true;
+  try {
+    clearTimeout(saveTimer);
+    await saveChain;
+    if (dirty) await save();
+    let keys = await accountKeys();
+    if (initialState) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('projects', 'readwrite');
+        tx.objectStore('projects').add({ state: initialState, revision: 0 }, key);
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+      keys = [...keys, key];
+    }
+    const saved = await readProject('get', key);
+    if (!saved && key !== 'main') throw new Error('找不到这个账号，请刷新后重试。');
+    accountId = key;
+    accountEpoch++;
+    try { localStorage.setItem('inventory-active-account', key); } catch {}
+    state = normalizeAppearance(saved?.state || clone(window.INVENTORY_SEED));
+    revision = saved?.revision || 0;
+    conflict = false;
+    history = [];
+    active = state.categories[0]?.id;
+    hits = [];
+    $('search').value = '';
+    $('undo').disabled = true;
+    $('storageError').hidden = true;
+    $('saveStatus').textContent = '已保存在此浏览器';
+    renderAccounts(keys);
+    renderEditor();
+    await renderPreview();
+    $('previewScroll').scrollTop = 0;
+    return true;
+  } catch (error) {
+    $('accountSelect').value = accountId;
+    notify(error?.message || '切换失败，请稍后重试。');
+    return false;
+  } finally {
+    workspace.inert = toolbar.inert = false;
+  }
 }
 function queueSave() {
   dirty = true; $('saveStatus').textContent = '正在保存修改…';
@@ -72,11 +132,11 @@ async function save() {
   if (!db) throw new Error('浏览器存储不可用，当前修改仍在页面中，请下载备份。');
   const snapshot = clone(state);
   await new Promise((resolve, reject) => {
-    const tx = db.transaction('projects', 'readwrite'), store = tx.objectStore('projects'), req = store.get('main');
+    const tx = db.transaction('projects', 'readwrite'), store = tx.objectStore('projects'), req = store.get(accountId);
     let next;
     req.onsuccess = () => {
       if ((req.result?.revision || 0) !== revision) { conflict = true; tx.abort(); return; }
-      next = revision + 1; store.put({ state: snapshot, revision: next }, 'main');
+      next = revision + 1; store.put({ state: snapshot, revision: next }, accountId);
     };
     tx.oncomplete = () => { revision = next; resolve(); };
     tx.onerror = () => reject(new Error('保存失败，可能是浏览器存储空间不足。请下载备份后重试。'));
@@ -294,11 +354,13 @@ async function readImage(file) {
   imgCache.delete(data); return c.toDataURL('image/webp', .9);
 }
 async function batchUpload(files) {
+  const epoch = accountEpoch;
   const cat = selected(); if (!cat || !files.length) return;
   $('batchUpload').disabled = true; const valid = [], failures = [];
   for (let i = 0; i < files.length; i++) {
     $('uploadStatus').textContent = `正在读取 ${i + 1} / ${files.length}：${files[i].name}`;
     try { valid.push({ name: fileName(files[i].name), image: await readImage(files[i]) }); } catch (e) { failures.push(files[i].name + '：' + e.message); }
+    if (epoch !== accountEpoch) return;
   }
   if (valid.length) commit(() => valid.forEach(v => { const existing = cat.items.find(i => i.name === v.name); if (existing) existing.image = v.image; else cat.items.push({ id: uid(), ...v }); }), '图片已添加，同名物品已匹配更新。');
   $('batchUpload').disabled = false; $('uploadStatus').textContent = failures.length ? failures.join('\n') : '图片已处理完成。';
@@ -449,6 +511,7 @@ function validateBackup(raw) {
 }
 async function restoreFile(file) {
   if (!file) return;
+  const epoch = accountEpoch;
   try {
     if (file.size > 150 * 1024 * 1024) throw new Error('备份超过 150MB，请使用较小的备份。');
     const data = validateBackup(JSON.parse(await file.text()));
@@ -456,11 +519,28 @@ async function restoreFile(file) {
     const images = [data.background, ...data.categories.flatMap(c => [c.ribbon, ...c.items.map(i => i.image)])].filter(Boolean);
     await Promise.all([...new Set(images)].map(loadImage));
     if (data.customFont) await resolvePosterFont({ ...data, fontChoice:'custom' });
+    if (epoch !== accountEpoch) return;
     if (!await ask('导入并替换当前收藏册？', '当前内容会被备份中的内容替换。导入后可点击顶部撤销。', '导入备份')) return;
     commit(() => { state = data; active = state.categories[0]?.id; }, '备份已导入');
   } catch (e) { notify('导入失败：' + e.message, 8000); }
 }
 function wire() {
+  $('accountSelect').onchange = async event => {
+    await changeAccount(event.target.value);
+    $('accountSelect').focus();
+  };
+  $('addAccount').onclick = () => {
+    const name = el('input', { id: 'newAccountName', maxlength: '40', 'aria-describedby': 'modalError' });
+    openModal('新增账号', [field('账号名称', name)], async () => {
+      const label = name.value.trim();
+      if (!label) { name.focus(); throw new Error('请填写账号名称。'); }
+      const fresh = normalizeAppearance(clone(window.INVENTORY_SEED));
+      fresh.title = label;
+      fresh.subtitle = '';
+      fresh.categories.forEach(category => { category.items = []; });
+      if (await changeAccount('account:' + uid() + ':' + label, fresh)) closeModal();
+    });
+  };
   wireDragSort('categories', 'category'); wireDragSort('itemList', 'item');
   $('undo').onclick = () => { if (!history.length) return; state = history.pop(); $('undo').disabled = !history.length; queueSave(); renderEditor(); scheduleRender(); notify('已撤销上一步修改'); };
   $('addCategory').onclick = () => openCategory(true); $('editCategory').onclick = () => openCategory(); $('addItem').onclick = () => openItem(); $('batchText').onclick = openBatchText;
@@ -485,6 +565,7 @@ function wire() {
   for (const [id, key] of [['columns','columns'],['fontSize','fontSize'],['fontChoice','fontChoice'],['backgroundMode','backgroundMode'],['accentColor','accent']]) $(id).onchange = e => commit(s => s[key] = key === 'columns' ? Number(e.target.value) : e.target.value);
   $('uploadFont').onclick = () => { $('fontPicker').value=''; $('fontPicker').click(); };
   $('fontPicker').onchange = async () => {
+    const epoch = accountEpoch;
     const file=$('fontPicker').files[0];if(!file)return;
     $('uploadFont').disabled=true;$('customFontStatus').textContent='正在读取并验证字体…';
     try {
@@ -492,6 +573,7 @@ function wire() {
       const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('字体读取失败。'));reader.readAsDataURL(file);});
       const customFont={name:file.name.slice(0,120),data:'data:application/octet-stream;base64,'+String(encoded).split(',')[1]};
       await resolvePosterFont({fontChoice:'custom',customFont});
+      if (epoch !== accountEpoch) return;
       commit(s=>{s.customFont=customFont;s.fontChoice='custom';},'字体已上传并应用，备份会包含此字体。');
     } catch(e) { $('customFontStatus').textContent='上传失败：'+e.message;notify('字体无法使用，请检查文件后重试。'); }
     finally { $('uploadFont').disabled=false; }
@@ -500,7 +582,15 @@ function wire() {
   $('bgOpacity').oninput = e => $('bgOpacityValue').textContent = e.target.value + '%';
   $('bgOpacity').onchange = e => commit(s => s.bgOpacity = Number(e.target.value));
   $('resetColor').onclick = () => commit(s => s.accent = '');
-  $('uploadBackground').onclick = () => pickImage(false, async files => { try { const bg = await readImage(files[0]); commit(s => s.background = bg, '背景已替换'); } catch (e) { notify(e.message); } });
+  $('uploadBackground').onclick = () => {
+    const epoch = accountEpoch;
+    pickImage(false, async files => {
+      try {
+        const bg = await readImage(files[0]);
+        if (epoch === accountEpoch) commit(s => s.background = bg, '背景已替换');
+      } catch (e) { notify(e.message); }
+    });
+  };
   $('resetBackground').onclick = () => commit(s => s.background = null, '已恢复主题背景'); $('plainBackground').onclick = () => commit(s => s.background = '', '已使用纯色背景');
   $('zoom').onchange = applyZoom; $('export').onclick = exportPng; $('backup').onclick = backup;
   $('restore').onclick = () => { $('backupPicker').value = ''; $('backupPicker').click(); }; $('backupPicker').onchange = () => restoreFile($('backupPicker').files[0]);
@@ -519,7 +609,19 @@ function wire() {
 }
 async function init() {
   wire();
-  try { db = await openDatabase(); const saved = await readSaved(); if (saved?.state) { state = saved.state; revision = saved.revision || 0; } $('saveStatus').textContent = '已保存在此浏览器'; }
+  try {
+    db = await openDatabase();
+    const keys = await accountKeys();
+    let last;
+    try { last = localStorage.getItem('inventory-active-account'); } catch {}
+    const key = keys.includes(last) ? last : 'main';
+    const saved = await readProject('get', key);
+    accountId = key;
+    if (saved?.state) { state = saved.state; revision = saved.revision || 0; }
+    renderAccounts(keys);
+    $('accountSelect').disabled = $('addAccount').disabled = false;
+    $('saveStatus').textContent = '已保存在此浏览器';
+  }
   catch (e) { handleSaveError(new Error('浏览器存储不可用。你仍可编辑和导出，请下载备份保存修改。')); }
   normalizeAppearance(state); renderEditor(); await renderPreview();
 }
