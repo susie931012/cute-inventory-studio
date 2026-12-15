@@ -478,12 +478,70 @@ async function inlineImage(src) {
   if (!src || src.startsWith('data:')) return src;
   const im = await loadImage(src), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); return c.toDataURL('image/webp', .95);
 }
+async function portableAccount(source) {
+  const data = clone(source);
+  await Promise.all(data.categories.flatMap(category => [
+    inlineImage(category.ribbon).then(image => category.ribbon = image),
+    ...category.items.map(item => inlineImage(item.image).then(image => item.image = image))
+  ]));
+  if (data.background) data.background = await inlineImage(data.background);
+  return data;
+}
+async function backupAll() {
+  $('backupAll').disabled = true;
+  try {
+    const currentId = accountId, current = clone(state);
+    const accounts = [], keys = await accountKeys();
+    for (const key of keys) {
+      const source = key === currentId ? current : (await readProject('get', key))?.state;
+      const name = key === 'main' ? '默认账号' : key.slice(key.indexOf(':', 8) + 1);
+      accounts.push({ name, data: await portableAccount(source || window.INVENTORY_SEED) });
+    }
+    const activeIndex = keys.indexOf(currentId);
+    const blob = new Blob([JSON.stringify({ format: 'cute-inventory-studio-accounts', version: 1, accounts, activeIndex })], { type: 'application/json' });
+    download(blob, '收藏册-全部账号备份.json');
+    notify('已备份 ' + accounts.length + ' 个账号。');
+  } catch (error) {
+    notify('备份失败：' + error.message, 8000);
+  } finally { $('backupAll').disabled = false; }
+}
+async function restoreAll(file) {
+  if (!file) return;
+  $('restoreAll').disabled = true;
+  try {
+    const raw = JSON.parse(await file.text());
+    if (raw?.format !== 'cute-inventory-studio-accounts' || raw.version !== 1 || !Array.isArray(raw.accounts) || !raw.accounts.length) {
+      throw new Error('请选择「备份全部账号」生成的文件。');
+    }
+    const accounts = [];
+    for (const entry of raw.accounts) {
+      if (typeof entry?.name !== 'string' || !entry.name.trim() || entry.name.length > 40) throw new Error('备份中的账号名称无效。');
+      const data = validateBackup({ format: 'cute-inventory-studio', version: 1, data: entry.data });
+      const images = [data.background, ...data.categories.flatMap(c => [c.ribbon, ...c.items.map(i => i.image)])].filter(Boolean);
+      await Promise.all([...new Set(images)].map(loadImage));
+      if (data.customFont) await resolvePosterFont({ ...data, fontChoice: 'custom' });
+      accounts.push({ key: 'account:' + uid() + ':' + entry.name, data });
+    }
+    if (!await ask('恢复 ' + accounts.length + ' 个账号？', '备份里的账号会作为新账号加入。即使名称相同，这台电脑已有的账号也会保留。', '恢复全部账号')) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('projects', 'readwrite');
+      const store = tx.objectStore('projects');
+      for (const { key, data } of accounts) store.add({ state: data, revision: 0 }, key);
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    renderAccounts(await accountKeys());
+    const preferred = (Number.isInteger(raw.activeIndex) ? accounts[raw.activeIndex] : null) || accounts[0];
+    await changeAccount(preferred.key);
+    notify('已恢复 ' + accounts.length + ' 个账号。');
+  } catch (error) {
+    notify('恢复失败：' + (error?.message || '浏览器无法保存备份内容。'), 8000);
+  } finally { $('restoreAll').disabled = false; }
+}
 async function backup() {
   $('backup').disabled = true;
   try {
-    const data = clone(state);
-    await Promise.all(data.categories.flatMap(c => [inlineImage(c.ribbon).then(v => c.ribbon = v), ...c.items.map(i => inlineImage(i.image).then(v => i.image = v))]));
-    if (data.background) data.background = await inlineImage(data.background);
+    const data = await portableAccount(state);
     const blob = new Blob([JSON.stringify({ format: 'cute-inventory-studio', version: 1, exportedAt: new Date().toISOString(), data })], { type: 'application/json' });
     download(blob, safeFilename(state.title) + '-含图片备份.json'); notify('含图片的备份已下载。');
   } catch (e) { notify('备份失败：' + e.message, 7000); } finally { $('backup').disabled = false; }
@@ -525,6 +583,13 @@ async function restoreFile(file) {
   } catch (e) { notify('导入失败：' + e.message, 8000); }
 }
 function wire() {
+  const backupButton = button('备份全部账号', backupAll, { id: 'backupAll', disabled: '' });
+  const restoreButton = button('恢复全部账号', () => {
+    $('allBackupPicker').value = '';
+    $('allBackupPicker').click();
+  }, { id: 'restoreAll', disabled: '' });
+  document.querySelector('.account-bar').after(el('div', { class: 'account-backup-actions' }, backupButton, restoreButton));
+  $('allBackupPicker').onchange = () => restoreAll($('allBackupPicker').files[0]);
   $('accountSelect').onchange = async event => {
     await changeAccount(event.target.value);
     $('accountSelect').focus();
@@ -619,7 +684,7 @@ async function init() {
     accountId = key;
     if (saved?.state) { state = saved.state; revision = saved.revision || 0; }
     renderAccounts(keys);
-    $('accountSelect').disabled = $('addAccount').disabled = false;
+    $('accountSelect').disabled = $('addAccount').disabled = $('backupAll').disabled = $('restoreAll').disabled = false;
     $('saveStatus').textContent = '已保存在此浏览器';
   }
   catch (e) { handleSaveError(new Error('浏览器存储不可用。你仍可编辑和导出，请下载备份保存修改。')); }

@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="编辑你的游戏收藏册：图片、文字、分类、可爱主题与长图导出。"><title>心动收藏册 · 编辑台</title><link rel="stylesheet" href="style.css?v=accounts"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="编辑你的游戏收藏册：图片、文字、分类、可爱主题与长图导出。"><title>心动收藏册 · 编辑台</title><link rel="stylesheet" href="style.css?v=all-backup"></head>
 <body>
 <header class="topbar"><div class="brand"><span class="brand-mark" aria-hidden="true">♡</span><div><h1>心动收藏册 <small>编辑台</small></h1><p id="saveStatus" role="status">正在打开收藏册…</p></div></div><div class="toolbar"><button id="undo" disabled>↶ 撤销</button><button id="backup">下载备份</button><button id="restore">导入备份</button><button id="export" class="primary">↓ 导出长图</button></div></header>
 <div id="storageError" class="banner" hidden></div>
+<input type="file" id="allBackupPicker" accept=".json,application/json" hidden>
 <nav class="mobile-tabs" aria-label="工作区"><button data-view="edit" aria-pressed="true">编辑收藏册</button><button data-view="preview" aria-pressed="false">查看成品</button></nav>
 <main class="workspace"><aside class="editor" aria-label="收藏册编辑区"><div class="account-bar"><label for="accountSelect">当前账号</label><select id="accountSelect" disabled><option value="main">默认账号</option></select><button id="addAccount" disabled>＋ 新增账号</button></div><div class="editor-tabs"><button data-tab="items" aria-pressed="true">物品与分类</button><button data-tab="design" aria-pressed="false">主题与排版</button></div>
 <section id="itemsPanel"><div class="section-label"><h2>我的分类</h2><button id="addCategory" class="text-button">＋ 新建分类</button></div><p class="sort-hint">按住 ⠿ 可拖动排序；有图物品始终排在文字物品前。</p><div id="categories" class="categories"></div><div class="category-tools"><strong id="activeName"></strong><div><button id="categoryUp" aria-label="分类前移" title="分类前移">↑</button><button id="categoryDown" aria-label="分类后移" title="分类后移">↓</button><button id="editCategory">编辑分类</button></div></div>
@@ -21,5 +22,5 @@
 <dialog id="confirmDialog" aria-labelledby="confirmTitle"><h2 id="confirmTitle"></h2><p id="confirmMessage"></p><div class="modal-actions"><button id="confirmNo">取消</button><button id="confirmYes" class="danger">删除</button></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div><input type="file" id="filePicker" hidden><input type="file" id="backupPicker" accept="application/json,.json" hidden>
 <input type="file" id="fontPicker" accept=".ttf,.otf,.woff,.woff2" hidden>
-<script src="seed.js"></script><script src="appearance.js"></script><script src="title-controls.js"></script><script src="app.js?v=accounts"></script></body></html>
+<script src="seed.js"></script><script src="appearance.js"></script><script src="title-controls.js"></script><script src="app.js?v=all-backup"></script></body></html>
 
