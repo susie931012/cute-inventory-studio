@@ -2,6 +2,11 @@
 const FRAME_STYLES = { soft: '柔和圆角', pixel: '像素背包格', pixelPink: '粉糖像素相框', polaroid: '拍立得', double: '双线描边', stitch: '布艺缝线', scallop: '花边邮票', none: '透明无框' };
 const TEXT_STYLES = { pill: '圆润胶囊', pixel: '像素对话框', pixelPink: '粉糖像素标签', ribbon: '缎带标签', ticket: '小票边', outline: '细线描边', notebook: '便签横线', glass: '半透明', none: '无底框' };
 const PINK_PIXEL_INK = '#70284E';
+let pinkPixelLabel;
+async function loadPinkPixelLabel() {
+  pinkPixelLabel = await loadImage('assets/pixel-pink-label.webp');
+  return pinkPixelLabel;
+}
 const FONT_PRESETS = {
   sans: { name: '清晰黑体', family: '"Microsoft YaHei", "PingFang SC", sans-serif' },
   song: { name: '经典宋体', family: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
@@ -93,12 +98,10 @@ function drawTextFrame(ctx, style, x, y, w, h, theme) {
   ctx.save();
   if (style==='none') { ctx.restore(); return; }
   if (style === 'pixelPink') {
-    pixelPanel(ctx, x, y, w, h, 6, '#AE507C');
-    pixelPanel(ctx, x+2, y+2, w-4, h-6, 4, '#FFE6F0');
-    ctx.fillStyle = '#D9759C';
-    for (const cx of [x+10, x+w-10]) {
-      ctx.fillRect(cx-1, y+h/2-4, 2, 8);
-      ctx.fillRect(cx-4, y+h/2-1, 8, 2);
+    if (pinkPixelLabel) ctx.drawImage(pinkPixelLabel, x, y, w, h);
+    else {
+      pixelPanel(ctx, x, y, w, h, 6, '#AE507C');
+      pixelPanel(ctx, x+2, y+2, w-4, h-6, 4, '#FFF7ED');
     }
   } else if (style === 'pixel') {
     pixelPanel(ctx, x, y, w, h-4, 4, theme.accent);
@@ -127,5 +130,8 @@ function appearanceSample(kind, style, theme) {
   const c=document.createElement('canvas');c.width=180;c.height=112;c.setAttribute('aria-hidden','true');const ctx=c.getContext('2d');ctx.fillStyle='#FBF8FA';ctx.fillRect(0,0,180,112);
   if(kind==='image') {drawImageFrame(ctx,style,44,7,92,96,57,theme);ctx.fillStyle=theme.accent;ctx.font='29px sans-serif';ctx.textAlign='center';ctx.fillText('♡',90,52);ctx.font='11px sans-serif';ctx.fillStyle=theme.ink;ctx.fillText('收藏',90,87);}
   else {drawTextFrame(ctx,style,10,34,160,46,theme);ctx.fillStyle=style==='pixelPink'?PINK_PIXEL_INK:theme.ink;ctx.textAlign='center';ctx.font='17px sans-serif';ctx.fillText('心动物品',90,64);}
+  if (kind !== 'image' && style === 'pixelPink' && !pinkPixelLabel) {
+    loadPinkPixelLabel().then(() => { ctx.clearRect(0,0,180,112); drawTextFrame(ctx,style,10,34,160,46,theme); ctx.fillStyle=PINK_PIXEL_INK; ctx.fillText('心动物品',90,64); }).catch(() => {});
+  }
   return c;
 }
