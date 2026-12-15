@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const THEMES = {
   pixel: { name: '像素草莓园', bg: 'assets/pixel-bg.webp', ribbon: 'assets/pixel-ribbon.webp', ink: '#274D43', accent: '#387663', card: '#FFFADE', chip: '#FBE2CF', art: '#E0F2DA', border: '#82A895', panel: '#FFFAEC', base: '#DEF3DD' },
+  pixelPink: { name: '粉糖像素屋', bg: 'assets/pixel-pink-bg.webp', ribbon: 'assets/pixel-pink-ribbon.webp', ink: '#70284E', accent: '#A95079', card: '#FFF4F7', chip: '#FFE6F0', art: '#FDEDF4', border: '#DE97B4', panel: '#FFF6F9', base: '#FCE1EB' },
   cream: { name: '草莓奶油', bg: 'assets/cream-bg.webp', ribbon: 'assets/cream-ribbon.webp', ink: '#67444E', accent: '#99546B', card: '#FFFDFD', chip: '#FCE8ED', art: '#FFF4F5', border: '#E8C5D0' },
   candy: { name: '糖果泡泡', bg: 'assets/candy-bg.webp', ribbon: 'assets/candy-ribbon.webp', ink: '#3B567C', accent: '#426F9E', card: '#FFFFFF', chip: '#E7F3FF', art: '#F2F9FF', border: '#C7DEEF' },
   garden: { name: '云朵花园', bg: 'assets/garden-bg.webp', ribbon: 'assets/garden-ribbon.webp', ink: '#66577F', accent: '#79619E', card: '#FFFFFF', chip: '#EEE8F8', art: '#F8F5FF', border: '#DCD0EB' },
@@ -179,7 +180,7 @@ function renderItems() {
 function renderDesign() {
   renderTitleControls();
   $('themes').replaceChildren(...Object.entries(THEMES).map(([key, theme]) => {
-    const b = button('', () => commit(s => { if (key === 'pixel') { s.imageFrame = 'pixel'; s.textFrame = 'pixel'; } s.theme = key; s.accent = ''; s.background = null; s.categories.forEach(c => { if (!c.ribbon) c.ribbon = null; }); }, '已切换为' + theme.name), { class: 'theme-card', 'aria-pressed': String(state.theme === key) });
+    const b = button('', () => commit(s => { if (key === 'pixel' || key === 'pixelPink') { s.imageFrame = key; s.textFrame = key; } s.theme = key; s.accent = ''; s.background = null; s.categories.forEach(c => { if (!c.ribbon) c.ribbon = null; }); }, '已切换为' + theme.name), { class: 'theme-card', 'aria-pressed': String(state.theme === key) });
     b.append(el('img', { src: assetUrl(theme.bg), alt: '' }), el('span', { text: theme.name })); return b;
   }));
   $('posterTitle').value = state.title; $('posterSubtitle').value = state.subtitle;
@@ -449,9 +450,9 @@ async function drawPoster(data, targetWidth = 1500) {
       drawImageFrame(ctx, data.imageFrame, x, y, cardW, h, artH, theme);
       contained(ctx, images.get(item.image), x + 19, y + 18, cardW - 38, artH - 16);
       drawTextFrame(ctx, data.textFrame, x + 10, y + artH + 17, cardW - 20, h - artH - 27, theme);
-      drawLines(ctx, item.name, x + cardW / 2, y + artH + 27, cardW - 54, size, ink, 'center', 600, family);
+      drawLines(ctx, item.name, x + cardW / 2, y + artH + 27, cardW - 54, size, data.textFrame === 'pixelPink' ? PINK_PIXEL_INK : ink, 'center', 600, family);
     }
-    for (const chip of chips) { drawTextFrame(ctx, data.textFrame, chip.x, chip.y, chip.w, chip.height, theme); drawLines(ctx, chip.item.name, chip.x + chip.w / 2, chip.y + 10, chip.w - 44, size, ink, 'center', 600, family); }
+    for (const chip of chips) { drawTextFrame(ctx, data.textFrame, chip.x, chip.y, chip.w, chip.height, theme); drawLines(ctx, chip.item.name, chip.x + chip.w / 2, chip.y + 10, chip.w - 44, size, data.textFrame === 'pixelPink' ? PINK_PIXEL_INK : ink, 'center', 600, family); }
   }
   return { canvas, regions };
 }
