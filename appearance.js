@@ -1,6 +1,6 @@
 'use strict';
-const FRAME_STYLES = { soft: '柔和圆角', polaroid: '拍立得', double: '双线描边', stitch: '布艺缝线', scallop: '花边邮票', none: '透明无框' };
-const TEXT_STYLES = { pill: '圆润胶囊', ribbon: '缎带标签', ticket: '小票边', outline: '细线描边', notebook: '便签横线', glass: '半透明', none: '无底框' };
+const FRAME_STYLES = { soft: '柔和圆角', pixel: '像素背包格', polaroid: '拍立得', double: '双线描边', stitch: '布艺缝线', scallop: '花边邮票', none: '透明无框' };
+const TEXT_STYLES = { pill: '圆润胶囊', pixel: '像素对话框', ribbon: '缎带标签', ticket: '小票边', outline: '细线描边', notebook: '便签横线', glass: '半透明', none: '无底框' };
 const FONT_PRESETS = {
   sans: { name: '清晰黑体', family: '"Microsoft YaHei", "PingFang SC", sans-serif' },
   song: { name: '经典宋体', family: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
@@ -32,10 +32,22 @@ async function resolvePosterFont(data) {
   }
   return fontCache.get(source);
 }
+// Three overlapping rectangles leave a one-step cutout at each corner.
+function pixelPanel(ctx, x, y, w, h, step, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x + step, y, w - 2 * step, h);
+  ctx.fillRect(x, y + step, step, h - 2 * step);
+  ctx.fillRect(x + w - step, y + step, step, h - 2 * step);
+}
 function drawImageFrame(ctx, style, x, y, w, h, artH, theme) {
   ctx.save();
   if (style === 'none') { ctx.restore(); return; }
-  if (style === 'polaroid') {
+  if (style === 'pixel') {
+    pixelPanel(ctx, x, y, w, h, 6, theme.accent);
+    pixelPanel(ctx, x+3, y+3, w-6, h-8, 4, theme.card);
+    pixelPanel(ctx, x+8, y+8, w-16, artH+4, 3, theme.border);
+    pixelPanel(ctx, x+11, y+11, w-22, artH-2, 2, theme.art);
+  } else if (style === 'polaroid') {
     round(ctx, x+3, y+4, w-3, h-4, 3, theme.border);
     round(ctx, x, y, w-3, h-4, 3, theme.card, theme.border);
     round(ctx, x+10, y+10, w-23, artH, 1, theme.art);
@@ -71,7 +83,13 @@ function drawImageFrame(ctx, style, x, y, w, h, artH, theme) {
 function drawTextFrame(ctx, style, x, y, w, h, theme) {
   ctx.save();
   if (style==='none') { ctx.restore(); return; }
-  if (style==='ribbon') {
+  if (style === 'pixel') {
+    pixelPanel(ctx, x, y, w, h-4, 4, theme.accent);
+    pixelPanel(ctx, x+2, y+2, w-4, h-9, 3, theme.chip);
+    ctx.fillStyle = theme.accent;
+    ctx.fillRect(x+12, y+h-6, 8, 4);
+    ctx.fillRect(x+12, y+h-2, 4, 2);
+  } else if (style==='ribbon') {
     const notch=Math.min(15,h*.3);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w-notch,y+h/2);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.lineTo(x+notch,y+h/2);ctx.closePath();ctx.fillStyle=theme.chip;ctx.fill();
     ctx.strokeStyle=theme.border;ctx.lineWidth=1.3;ctx.stroke();
   } else if (style==='ticket') {

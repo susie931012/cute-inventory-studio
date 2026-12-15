@@ -1,6 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const THEMES = {
+  pixel: { name: '像素草莓园', bg: 'assets/pixel-bg.webp', ribbon: 'assets/pixel-ribbon.webp', ink: '#274D43', accent: '#387663', card: '#FFFADE', chip: '#FBE2CF', art: '#E0F2DA', border: '#82A895', panel: '#FFFAEC', base: '#DEF3DD' },
   cream: { name: '草莓奶油', bg: 'assets/cream-bg.webp', ribbon: 'assets/cream-ribbon.webp', ink: '#67444E', accent: '#99546B', card: '#FFFDFD', chip: '#FCE8ED', art: '#FFF4F5', border: '#E8C5D0' },
   candy: { name: '糖果泡泡', bg: 'assets/candy-bg.webp', ribbon: 'assets/candy-ribbon.webp', ink: '#3B567C', accent: '#426F9E', card: '#FFFFFF', chip: '#E7F3FF', art: '#F2F9FF', border: '#C7DEEF' },
   garden: { name: '云朵花园', bg: 'assets/garden-bg.webp', ribbon: 'assets/garden-ribbon.webp', ink: '#66577F', accent: '#79619E', card: '#FFFFFF', chip: '#EEE8F8', art: '#F8F5FF', border: '#DCD0EB' },
@@ -178,7 +179,7 @@ function renderItems() {
 function renderDesign() {
   renderTitleControls();
   $('themes').replaceChildren(...Object.entries(THEMES).map(([key, theme]) => {
-    const b = button('', () => commit(s => { s.theme = key; s.accent = ''; s.background = null; s.categories.forEach(c => { if (!c.ribbon) c.ribbon = null; }); }, '已切换为' + theme.name), { class: 'theme-card', 'aria-pressed': String(state.theme === key) });
+    const b = button('', () => commit(s => { if (key === 'pixel') { s.imageFrame = 'pixel'; s.textFrame = 'pixel'; } s.theme = key; s.accent = ''; s.background = null; s.categories.forEach(c => { if (!c.ribbon) c.ribbon = null; }); }, '已切换为' + theme.name), { class: 'theme-card', 'aria-pressed': String(state.theme === key) });
     b.append(el('img', { src: assetUrl(theme.bg), alt: '' }), el('span', { text: theme.name })); return b;
   }));
   $('posterTitle').value = state.title; $('posterSubtitle').value = state.subtitle;
